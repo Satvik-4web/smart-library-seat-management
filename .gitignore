@@ -465,4 +465,18 @@ TSWLatexianTemp*
 # option is specified. Footnotes are the stored in a file with suffix Notes.bib.
 # Uncomment the next line to have this generated file ignored.
 #*Notes.bib
- 
+# SQLite & Database files
+*.sqlite3
+*.db
+code/backend/*.sqlite3
+code/backend/*.db
+
+# External tools, binaries & reference data
+tectonic/
+tectonic.zip
+reference_repo/
+.agents/
+
+# QA test screenshots
+code/frontend/qa/shots/
+

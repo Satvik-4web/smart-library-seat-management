@@ -1,51 +1,125 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[margin=1in]{geometry}
-\usepackage{hyperref}
-\usepackage{enumitem}
-\usepackage{graphicx}
-\usepackage{xcolor}
-\usepackage{titling}
-
-\title{Smart Library Seat Management System}
-
-\author{
-  Ayush Singh Sikarwar \and Satvik Ganda \and Aryan Bansal \and Rishit Parnami
-}
-
-\date{\today}
-
+\usepackage[margin=25mm]{geometry}
+\usepackage{graphicx,xcolor,hyperref}
+\definecolor{maroon}{HTML}{691C32}
+\hypersetup{colorlinks=true,urlcolor=maroon,linkcolor=maroon,pdftitle={LibraryOS Final Project Report}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\newcommand{\chapterpage}[1]{\clearpage\section{#1}}
 \begin{document}
-\maketitle
-\begin{center}
-\large \textbf{Project Report: Final Stage} \\
-\vspace{0.5cm}
-UCS503: Software Engineering \\
-Thapar Institute of Engineering and Technology
-\end{center}
-
-\section{Executive Summary}
-The Smart Library Seat Management System is a comprehensive web-based platform designed to optimize physical study space allocation. By introducing real-time occupancy tracking and automated policy enforcement, the system drastically reduces seat-hunting friction and ensures fair usage of library resources.
-
-\section{System Architecture}
-The system employs a scalable three-tier architecture:
-\begin{itemize}
-    \item \textbf{Frontend:} A responsive single-page application enabling students to interact with the library floor map and manage their session statuses.
-    \item \textbf{Backend API:} A RESTful service handling authentication, session timers, and seat allocation rules.
-    \item \textbf{Database:} A relational database maintaining persistent state for users, physical layout maps, and historical analytics.
-\end{itemize}
-
-\section{Key Features Delivered}
+\begin{titlepage}\centering
+\includegraphics[height=23mm]{../assets/tiet-logo.png}\\[8mm]
+{\large Thapar Institute of Engineering and Technology, Patiala}\\[4mm]
+UCS503: Software Engineering\\[15mm]
+{\color{maroon}\Huge\bfseries Smart Library Seat Management System}\\[5mm]
+{\Large LibraryOS: Real-Time Seat Visibility and Fair Usage for the TIET Central Library}\\[8mm]
+\rule{0.65\linewidth}{0.5pt}\\[5mm]
+Final Project Report\par
+\vfill
+\textbf{Submitted by}\\[4mm]
+\begin{tabular}{ll}
+1024030271 & Ayush Singh Sikarwar\\
+1024030158 & Satvik Ganda\\
+1024030204 & Aryan Bansal\\
+1024030270 & Rishit Parnami
+\end{tabular}\\[4mm]
+Group 5, BE Third Year, CSE\\[10mm]
+\textbf{Submitted to}\\Nisha Thakur\\[10mm]
+November 2026
+\end{titlepage}
+\tableofcontents
+\chapterpage{Executive summary}
+A student looking for a desk in Nava Nalanda Central Library has two questions: where is a suitable seat, and will it still be free when I arrive? LibraryOS links a floor directory to a shared booking service. A student can inspect a specific seat, begin a study session immediately, or reserve it for five minutes while walking to it. After check-in, the student can take a break for up to thirty minutes. Deadlines are evaluated by the server.
+\subsection{Scope and users}
+The prototype models five floors with forty selectable stations on each. These 200 stations form the project catalogue. Their positions and amenities are model data; they do not establish the physical capacity or occupancy of the building. The ground-floor entry sequence uses the university virtual tour as an architectural reference. The floor chat lets students coordinate locally; the staff console summarises seats by floor and state.
+\subsection{Engineering result}
+A single database transaction decides who obtains a contested seat. The two-dimensional plan, three-dimensional scene and booking service use the same seat identifiers. This lets a student select a numbered desk in the directory and inspect that desk in the booking view. The project demonstrates allocation and expiry rules in a local deployment. Measuring changes in search time or seat utilisation would require an observed campus trial.
+\chapterpage{Problem definition and requirements}
+A bag left on a desk is ambiguous: its owner may be returning shortly or may have left for the day. Allowing indefinite holds wastes capacity, while releasing a seat at the start of every short absence penalises active readers. The design represents a reservation, an active study session and an authorised break as distinct states with different deadlines.
+\subsection{Functional acceptance criteria}
 \begin{enumerate}
-    \item \textbf{Interactive Floor Map:} Real-time visualization of seat availability across library zones.
-    \item \textbf{Temporary Away Permit:} Allows students to temporarily leave their seat (e.g., 30 mins limit), releasing it automatically if they overstay.
-    \item \textbf{Smart Seat Finder:} AI-driven recommendations based on student preferences (e.g., power outlets, quiet zones).
-    \item \textbf{Admin Dashboard:} Provides library administrators with occupancy metrics, allowing them to manage policies and monitor daily usage trends.
+\item A reader can browse the five floors and identify a station by its floor-qualified identifier. Results can be restricted to available stations with a window or power outlet.
+\item Booking an available station starts one study session for 60, 120 or 180 minutes. A second request for the same station, or another seat for the same student, must be rejected.
+\item A hold has a five-minute arrival window. Check-in before expiry starts the selected study duration at the time of arrival.
+\item A checked-in reader can start a break, return or release the seat. A break cannot extend the original study deadline.
+\item A chat message belongs to one floor. Reading a different room must not disclose that message through the other floor's history.
 \end{enumerate}
-
-\section{Evaluation \& Results}
-The pilot testing revealed a significant reduction in the average time students spent searching for seats. Furthermore, the automated release mechanism for expired 'Temporary Away' sessions recovered a measurable percentage of seating capacity that would otherwise remain blocked by unattended belongings.
-
-\section{Conclusion \& Future Work}
-The deployed system meets all core objectives of improving transparency and fairness in library seating. Future iterations could integrate physical IoT sensors for automated occupancy validation and construct a 3D digital twin of the library environment for enhanced spatial visualization.
-
+\subsection{Quality requirements and trade-offs}
+Correct allocation takes priority over immediate visual updates. The interface can briefly display a seat as free after another reader has claimed it. The server must still reject a conflicting claim. Persistence matters across browser reloads, while access to the directory should remain useful when live availability cannot be fetched. Floor names and seat status text complement colours for readers who cannot distinguish the status markers.
+\chapterpage{System architecture}
+\textbf{Presentation.} React and Vite provide the public portal, student dashboard and staff view. React Three Fiber renders the spatial view. A simpler plan and a roster provide alternate ways to select the same station. Zustand holds the latest session snapshot and presentation state. Only the selected view and floor are persisted by the store.
+\textbf{Application service.} FastAPI accepts booking commands and returns the current sessions keyed by seat. The frontend normally polls every two seconds and refreshes when a tab becomes visible. A successful command also updates the requesting browser immediately. Request versioning prevents an older successful poll from overwriting a newer command result.
+\textbf{Persistence.} SQLite stores active bookings and floor messages on the API host. Static geometry and amenities are loaded from five layout JSON files shared with the frontend. Separating seat geometry from volatile booking state allows many status changes without rewriting the floor plans.
+\subsection{Trace of a contested booking}
+Two readers see F3-038 as free. Each submits a booking request. The first transaction acquires a SQLite write reservation, removes expired records and inserts the booking. The second transaction reads the committed state and returns HTTP 409. The second reader can refresh or choose another station. If the conflict were checked only against browser state, both screens could incorrectly confirm success.
+\subsection{Deployment boundary}
+The Windows launcher starts Uvicorn on loopback port 8765 and the frontend development server on port 5175. Vite proxies requests under \texttt{/api} to FastAPI. Devices sharing the demo must reach the same frontend host and backing database. Building the frontend produces static assets; a production web server would also need to route API requests.
+\chapterpage{Data design and booking lifecycle}
+\begin{tabular}{p{.20\linewidth}p{.72\linewidth}}
+\textbf{Record} & \textbf{Responsibilities and constraints}\\ \hline
+Seat layout & Floor-qualified ID, position, orientation, zone and amenity flags. Loaded into the catalogue at startup.\\
+Booking & Seat is the primary key; student and session ID are independently unique. JSON data carries state, duration and timestamps.\\
+Floor message & Integer primary key, floor, sender, content and time. A composite index on floor and ID supports recent history.\\
+\end{tabular}
+\subsection{State transitions}
+\begin{tabular}{lll}
+\textbf{Before} & \textbf{Command} & \textbf{After}\\ \hline
+Available & Book now & Checked in\\
+Available & Hold & Reserved\\
+Reserved & Check in & Checked in\\
+Checked in & Break & On break\\
+On break & Resume & Checked in\\
+Any active record & Checkout or applicable expiry & Available\\
+\end{tabular}
+\subsection{Worked timing example}
+At 10:00 a student holds a seat for a two-hour study session. The student must check in before 10:05. A 10:03 check-in sets the planned end to 12:03. If the student takes a break at 11:50, the thirty-minute allowance nominally ends at 12:20, but the seat expires at 12:03. The effective deadline is the earliest applicable hold, break or study end. Cleanup occurs when a session transaction runs, including a poll. Browser timers display the remaining time; they do not grant extensions.
+\chapterpage{Implementation and user experience}
+The public directory groups stations by window bay and wing. Selecting a station passes its floor and ID into the booking dashboard. A student can switch between the 3D model, plan and roster. The finder applies deterministic availability and amenity filters and presents up to three choices. It neither predicts occupancy nor needs student training data.
+\begin{center}\includegraphics[width=.94\linewidth,height=70mm,keepaspectratio]{../code/frontend/qa/shots/floor2-fixed-chairs.png}\\
+\small Figure 1. Repository development capture of the floor-two seating scene.\end{center}
+\subsection{Student and staff flows}
+Booking controls distinguish immediate check-in from a short hold. Returning early from a break restores the active session. Checkout releases the station. Staff can filter the floor roster by status. The staff console reads the shared session data; the current database keeps active allocations rather than a historical utilisation ledger.
+\subsection{Floor communication}
+A floor change mounts the corresponding room and fetches its most recent 100 messages in chronological display order. The server validates floor numbers and trims text before storage, limiting each message to 500 characters. Messages persist separately from bookings, so ending a study session does not erase the room conversation.
+\chapterpage{Service contract and error handling}
+\begin{description}
+\item[GET /seats] Returns the complete catalogue with current session state.
+\item[GET /api/sessions] Applies expiry rules and returns the active session snapshot.
+\item[POST /api/sessions/\emph{action}] Accepts a student ID and the relevant seat or session ID. Booking also requires a supported duration. Actions include book, book-now, checkin, break, resume and checkout.
+\item[GET or POST /api/floors/\emph{floor}/chat] Reads recent floor messages or stores a new one. A successful post returns HTTP 201 with the assigned ID and timestamp.
+\end{description}
+\subsection{Failure behaviour}
+An unknown seat or unsupported duration returns HTTP 400. A contested seat, expired session or invalid transition returns HTTP 409. An unknown chat floor returns HTTP 404; invalid message content returns HTTP 422. The browser can lose a response even after a transaction commits. Refreshing the session snapshot is therefore the first recovery step after an ambiguous booking result.
+\subsection{Implementation anchors}
+\texttt{code/backend/main.py} defines the transaction boundary, deadline calculation and chat queries. \texttt{useLibraryStore.js} handles API reads and mutations. \texttt{App.jsx} schedules synchronisation. \texttt{StudentDashboard.jsx} exposes student actions; \texttt{FloorChat.jsx} handles room switches and message entry. \texttt{InteractiveSeatMap.jsx} selects the map representation, while \texttt{CameraRig.jsx} controls entry and focus. The five JSON files under \texttt{Library3D/layouts} bind the service catalogue to the rendered stations.
+\chapterpage{Evaluation and results}
+Development checks used isolated database files so that exercising expiry or checkout would not modify normal demo records. The observations below describe the scope of those checks. They do not establish campus adoption, rendering performance or network reliability.
+\begin{tabular}{p{.32\linewidth}p{.61\linewidth}}
+\textbf{Scenario} & \textbf{Observed result in development}\\ \hline
+Concurrent claims & Two simultaneous service calls for F3-038 produced one success and one conflict.\\
+Immediate booking & A book-now command created a checked-in session without a hold deadline.\\
+Reservation window & A hold created a reserved record with exactly 300,000 milliseconds between start and hold expiry.\\
+Break expiry & Advancing the service clock beyond the break deadline removed the record on the next read.\\
+Floor isolation & A message posted to floor one appeared there; floor two remained empty.\\
+Frontend compilation & The Vite production build completed after the directory change. It reported a large JavaScript bundle warning.\\
+\end{tabular}
+\subsection{Outstanding validation}
+A live two-device trial should verify refresh latency, conflict feedback and recovery after disconnecting one device. A mobile study should record time to find a window seat, successful check-ins and mistaken selections. Compare results with a baseline walkthrough using the same floors and a similar occupancy level. Report sample size and variation before attributing an improvement to the software.
+\chapterpage{Conclusion and future work}
+LibraryOS delivers a runnable shared allocation system for the academic model of Nava Nalanda Central Library. Its strongest technical result is the consistent handling of competing claims and timed releases. Spatial browsing and floor chat support that workflow, but a student's digital check-in remains a declaration of presence.
+\subsection{Priorities before campus deployment}
+\begin{enumerate}
+\item Replace demo login and client-supplied student identifiers with institutional authentication. Derive identity and staff permissions on the server. Return only the minimum session data needed by each role.
+\item Agree real floor coordinates, seat inventory, opening hours and policy exceptions with library staff. Validate the digital layout in person and provide an accessible non-3D path for every booking action.
+\item Add retention and moderation policies for chat, operational monitoring, backups and a restore exercise. Introduce an appropriately anonymised event history if longitudinal reporting is approved.
+\item Measure peak polling and SQLite contention. Even snapshot reads currently enter a write transaction for expiry. Evaluate scheduled cleanup and incremental updates if measured load justifies them.
+\end{enumerate}
+\subsection{Reproducing the demonstration}
+On Windows install the backend requirements and frontend dependencies, then run \texttt{Start-Library.ps1} from the repository root. Open the local frontend, choose a floor and note a seat ID. Use two separate browser profiles and distinct demo IDs to attempt the same seat. Verify one active booking, check in from a hold, start and resume a break, then check out. Use an isolated \texttt{LIBRARY\_DB} for repeatable evaluation.
+\subsection{References}
+\begin{enumerate}
+\item Group 5, \href{https://github.com/Satvik-4web/smart-library-seat-management}{Smart Library Seat Management repository}. Implementation reviewed from the local working tree, including changes after commit \texttt{9b8996e}.
+\item TIET, \href{https://github.com/tiet-ucs503/ucs503p-202627odd-template/tree/master/project-report-final}{UCS503 final-stage report template}.
+\item Nava Nalanda Central Library, \href{https://cl.thapar.edu/}{library portal} and \href{https://tiet360.in/library/index.htm}{360-degree architectural tour}.
+\end{enumerate}
 \end{document}

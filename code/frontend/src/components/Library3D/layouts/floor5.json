@@ -1,0 +1,504 @@
+{
+  "floor": 5,
+  "name": "Level 05 • Digital Repository & Special Collections",
+  "bounds": {
+    "width": 28,
+    "depth": 18
+  },
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "zones": [
+    {
+      "id": "z-window",
+      "name": "North Window Bay",
+      "color": "#E0F2FE",
+      "rect": {
+        "x": -14,
+        "z": -9,
+        "w": 28,
+        "h": 3
+      }
+    },
+    {
+      "id": "z-left",
+      "name": "West Wing • Silent Study Hall",
+      "color": "#DBEAFE",
+      "rect": {
+        "x": -14,
+        "z": -6,
+        "w": 14,
+        "h": 14.5
+      }
+    },
+    {
+      "id": "z-right",
+      "name": "East Wing • Digital Commons & Stacks",
+      "color": "#FEF3C7",
+      "rect": {
+        "x": 0,
+        "z": -6,
+        "w": 14,
+        "h": 14.5
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "type": "window_bar",
+      "wall": "north",
+      "from": -12,
+      "to": 12,
+      "z": -7.7
+    },
+    {
+      "type": "communal_bench",
+      "id": "bench-w1",
+      "x": -5.25,
+      "z": -3.3,
+      "width": 8.6,
+      "depth": 1.4
+    },
+    {
+      "type": "communal_bench",
+      "id": "bench-w2",
+      "x": -5.25,
+      "z": 1.2,
+      "width": 8.6,
+      "depth": 1.4
+    },
+    {
+      "type": "communal_bench",
+      "id": "bench-e1",
+      "x": 5.25,
+      "z": -3.3,
+      "width": 8.6,
+      "depth": 1.4
+    },
+    {
+      "type": "communal_bench",
+      "id": "bench-e2",
+      "x": 5.25,
+      "z": 1.2,
+      "width": 8.6,
+      "depth": 1.4
+    },
+    {
+      "type": "pod",
+      "x": 10.2,
+      "z": 5.4,
+      "radius": 2.2
+    },
+    {
+      "type": "grand_staircase",
+      "x": 0,
+      "z": 6.8,
+      "width": 4.6,
+      "depth": 3.2
+    }
+  ],
+  "seats": [
+    {
+      "id": "F5-001",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": -9.8,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-002",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": -7,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-003",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": -4.2,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-004",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": -1.4,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-005",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": 1.4,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-006",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": 4.2,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-007",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": 7,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-008",
+      "zone": "z-window",
+      "type": "window_counter",
+      "x": 9.8,
+      "z": -7.6,
+      "rot": 3.14159,
+      "nearWindow": true,
+      "hasPower": true
+    },
+    {
+      "id": "F5-009",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -8.4,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-010",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -6.3,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-011",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -4.2,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-012",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -2.1,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-013",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -8.4,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-014",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -6.3,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-015",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -4.2,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-016",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -2.1,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-017",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -8.4,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-018",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -6.3,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-019",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -4.2,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-020",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -2.1,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-021",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -8.4,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-022",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -6.3,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-023",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -4.2,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-024",
+      "zone": "z-left",
+      "type": "communal",
+      "x": -2.1,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-025",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 2.1,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-026",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 4.2,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-027",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 6.3,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-028",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 8.4,
+      "z": -3.85,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-029",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 2.1,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-030",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 4.2,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-031",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 6.3,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-032",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 8.4,
+      "z": -2.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-033",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 2.1,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-034",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 4.2,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-035",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 6.3,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-036",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 8.4,
+      "z": 0.65,
+      "rot": 0,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-037",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 2.1,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-038",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 4.2,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-039",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 6.3,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    },
+    {
+      "id": "F5-040",
+      "zone": "z-right",
+      "type": "communal",
+      "x": 8.4,
+      "z": 1.75,
+      "rot": 3.14159,
+      "nearWindow": false,
+      "hasPower": true
+    }
+  ]
+}

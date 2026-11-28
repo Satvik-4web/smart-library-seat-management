@@ -1,45 +1,115 @@
-from fastapi import FastAPI
+import json
+import os
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from typing import List
 
-app = FastAPI(title="Smart Library Seat Management API")
+app = FastAPI()
+root = Path(__file__).resolve().parent
+catalog = {s["id"]: dict(s, floor=f) for f in range(1, 6) for s in json.loads(
+    (root.parent / f"frontend/src/components/Library3D/layouts/floor{f}.json").read_text(encoding="utf-8-sig"))["seats"]}
+db = os.environ.get("LIBRARY_DB", str(root / "library.sqlite3"))
 
-class Seat(BaseModel):
-    id: str
-    status: str # available, occupied, temporarily_away
+class Command(BaseModel):
+    studentId: str
+    seatId: str = ""
+    sessionId: str = ""
+    durationMin: int = 120
 
-# Dummy database
-seats_db = {
-    "A1": Seat(id="A1", status="available"),
-    "A2": Seat(id="A2", status="occupied"),
-    "A3": Seat(id="A3", status="temporarily_away"),
-}
+def transact(action=None, cmd=None):
+    conn = sqlite3.connect(db, timeout=10)
+    try:
+        conn.execute("CREATE TABLE IF NOT EXISTS bookings (seat TEXT PRIMARY KEY, student TEXT UNIQUE, id TEXT UNIQUE, data TEXT)")
+        conn.execute("BEGIN IMMEDIATE")
+        now = int(time.time()*1000)
+        sessions = {}
+        for seat, raw in conn.execute("SELECT seat,data FROM bookings").fetchall():
+            s = json.loads(raw)
+            deadline = min(s["plannedEndAt"], s.get("breakEndsAt") or s["plannedEndAt"], s.get("holdEndsAt") or s["plannedEndAt"])
+            if now >= deadline:
+                conn.execute("DELETE FROM bookings WHERE seat=?", (seat,))
+            else:
+                sessions[seat] = s
+        if action in ("book", "book-now"):
+            if cmd.seatId not in catalog or cmd.durationMin not in (60,120,180):
+                raise HTTPException(400,"Invalid seat or duration")
+            if cmd.seatId in sessions or any(s["studentId"] == cmd.studentId for s in sessions.values()):
+                raise HTTPException(409,"Seat or student already has an active reservation")
+            s = dict(id=uuid.uuid4().hex, seatId=cmd.seatId, studentId=cmd.studentId, status="reserved", startTime=now, durationMin=cmd.durationMin, plannedEndAt=now+cmd.durationMin*60000, holdEndsAt=now+300000)
+            if action == "book-now":
+                s.update(status="checked_in", holdEndsAt=None)
+            sessions[cmd.seatId] = s
+            conn.execute("INSERT INTO bookings VALUES (?,?,?,?)",(cmd.seatId,cmd.studentId,s["id"],json.dumps(s)))
+        elif action:
+            s = next((v for v in sessions.values() if v["id"]==cmd.sessionId and v["studentId"]==cmd.studentId),None)
+            if not s: raise HTTPException(409,"Session has expired or is unavailable")
+            if action=="checkout":
+                del sessions[s["seatId"]]
+                conn.execute("DELETE FROM bookings WHERE id=?",(s["id"],))
+            else:
+                transitions={"checkin":("reserved","checked_in"),"break":("checked_in","on_break"),"resume":("on_break","checked_in")}
+                if action not in transitions or s["status"]!=transitions[action][0]: raise HTTPException(409,"Session status has changed")
+                s.update(status=transitions[action][1], holdEndsAt=None, breakEndsAt=now+1800000 if action=="break" else None)
+                if action=="checkin": s.update(startTime=now,plannedEndAt=now+s["durationMin"]*60000)
+                conn.execute("UPDATE bookings SET data=? WHERE id=?",(json.dumps(s),s["id"]))
+        conn.commit()
+        return sessions
+    finally:
+        conn.close()
 
-@app.get("/")
-def read_root():
-    return {"message": "Welcome to the Library Seat Management API"}
+@app.get("/api/sessions")
+def sessions(): return transact()
 
-@app.get("/seats", response_model=List[Seat])
-def get_seats():
-    return list(seats_db.values())
+@app.post("/api/sessions/{action}")
+def update(action: str, cmd: Command): return transact(action,cmd)
 
-@app.post("/seats/{seat_id}/occupy")
-def occupy_seat(seat_id: str):
-    if seat_id in seats_db:
-        seats_db[seat_id].status = "occupied"
-        return seats_db[seat_id]
-    return {"error": "Seat not found"}
+@app.get("/seats")
+def seats():
+    active=transact()
+    return [dict(s,status=active.get(k,{}).get("status","available")) for k,s in catalog.items()]
 
-@app.post("/seats/{seat_id}/break")
-def take_break(seat_id: str):
-    if seat_id in seats_db:
-        seats_db[seat_id].status = "temporarily_away"
-        return seats_db[seat_id]
-    return {"error": "Seat not found"}
+class ChatPost(BaseModel):
+    studentId: str
+    message: str
 
-@app.post("/seats/{seat_id}/release")
-def release_seat(seat_id: str):
-    if seat_id in seats_db:
-        seats_db[seat_id].status = "available"
-        return seats_db[seat_id]
-    return {"error": "Seat not found"}
+
+def chat_connection(floor):
+    if floor not in range(1, 6):
+        raise HTTPException(404, "Unknown floor")
+    conn = sqlite3.connect(db, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("""CREATE TABLE IF NOT EXISTS floor_chat (
+        id INTEGER PRIMARY KEY, floor INTEGER NOT NULL, sender TEXT NOT NULL,
+        message TEXT NOT NULL, sent_at INTEGER NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS floor_chat_room ON floor_chat(floor,id)")
+    return conn
+
+
+@app.get("/api/floors/{floor}/chat")
+def read_chat(floor: int):
+    conn = chat_connection(floor)
+    try:
+        rows = conn.execute("SELECT id,sender,message,sent_at FROM floor_chat WHERE floor=? ORDER BY id DESC LIMIT 100", (floor,)).fetchall()
+        return [dict(row) for row in reversed(rows)]
+    finally:
+        conn.close()
+
+
+@app.post("/api/floors/{floor}/chat", status_code=201)
+def post_chat(floor: int, post: ChatPost):
+    message, sender = post.message.strip(), post.studentId.strip()
+    if not message or len(message) > 500 or not sender or len(sender) > 64:
+        raise HTTPException(422, "Enter a message of up to 500 characters and a valid student ID")
+    conn = chat_connection(floor)
+    try:
+        with conn:
+            sent_at = int(time.time()*1000)
+            row = conn.execute("INSERT INTO floor_chat(floor,sender,message,sent_at) VALUES(?,?,?,?)",
+                               (floor,sender,message,sent_at))
+            return dict(id=row.lastrowid, sender=sender, message=message, sent_at=sent_at)
+    finally:
+        conn.close()
+

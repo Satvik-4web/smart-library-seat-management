@@ -1,632 +1,715 @@
-import React, { useState, useEffect } from 'react';
+import BookFinder from '../components/BookFinder';
+import FloorChat from '../components/FloorChat';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import clsx from 'clsx';
-import { CaretRight, Chair, Clock, Info, Plug, WindowsLogo, CheckCircle, List, MapTrifold, Cube, X, MapPin, MagnifyingGlass, MagicWand, Compass, CornersOut, NavigationArrow, Stack, Users, MapTrifold as MapIcon, MagnifyingGlass as SearchIcon, Image as ImageIcon } from '@phosphor-icons/react';
-import { libraryConfig } from '../config/libraryConfig';
+import { 
+  SignOut, 
+  Crosshair, 
+  PresentationChart, 
+  List, 
+  Clock, 
+  Chair, 
+  Info,
+  Plug, 
+  Sun, 
+  ShieldCheck, 
+  CheckCircle, 
+  Cube, 
+  Compass, 
+  ArrowSquareOut, 
+  CaretDown, CaretRight, 
+  X,
+  Funnel,
+  Sparkle
+} from '@phosphor-icons/react';
+import { useLibraryStore, deriveStatus } from '../store/useLibraryStore';
+
 import InteractiveSeatMap from '../components/InteractiveSeatMap';
 
-export default function StudentDashboard({ studentId, seats, updateSeat, showToast, navigate }) {
-  const [session, setSession] = useState(() => {
-    const saved = localStorage.getItem(`session_${studentId}`);
-    return saved ? JSON.parse(saved) : null;
-  });
-  
-  const [isDemoMode, setIsDemoMode] = useState(false);
-  const [selectedSeatId, setSelectedSeatId] = useState(null);
-  const selectedSeat = seats.find(s => s.id === selectedSeatId) || null;
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-
-  // UI States
-  const [activeFloor, setActiveFloor] = useState(2);
-  const [viewMode, setViewMode] = useState('3d'); 
-  
-  const [filters, setFilters] = useState({
-    availableOnly: true,
-    zone: 'All Zones',
-    type: 'All Types',
-    nearWindow: false,
-    powerOutlet: false
-  });
-
+function LiveDuration({ startTime }) {
+  const [val, setVal] = useState('');
   useEffect(() => {
-    if (session) {
-      localStorage.setItem(`session_${studentId}`, JSON.stringify(session));
-    } else {
-      localStorage.removeItem(`session_${studentId}`);
-    }
-  }, [session, studentId]);
-
-  // Auto-release logic
-  useEffect(() => {
-    if (!session || session.status !== 'away' || !session.breakEndTime) return;
-    const checkExpiry = () => {
-      if (Date.now() >= session.breakEndTime) {
-        updateSeat(session.seatId, 'Available', { studentId: null, startTime: null, breakEndTime: null }, `Seat ${session.seatId} automatically released`);
-        setSession(null);
-        showToast(`Your temporary break expired. Seat ${session.seatId} released.`, 'warning');
-        return true;
-      }
-      return false;
+    const update = () => {
+      const mins = Math.floor((Date.now() - startTime) / 60000);
+      setVal(`${Math.floor(mins / 60)}h ${mins % 60}m`);
     };
-    if (checkExpiry()) return;
-    const intervalId = setInterval(() => {
-      if (checkExpiry()) clearInterval(intervalId);
-    }, 1000);
-    return () => clearInterval(intervalId);
-  }, [session, updateSeat]);
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [startTime]);
+  return <span className="font-bold text-emerald-700">{val || 'Just now'}</span>;
+}
 
-  const floorSeats = seats.filter(s => s.floor === activeFloor);
+function BreakCountdown({ breakEndTime }) {
+  const [val, setVal] = useState('');
+  useEffect(() => {
+    const update = () => {
+      const left = Math.max(0, breakEndTime - Date.now());
+      const m = Math.floor(left / 60000);
+      const s = Math.floor((left % 60000) / 1000);
+      setVal(`${m}:${s.toString().padStart(2, '0')}`);
+    };
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [breakEndTime]);
+  return <span className="font-mono font-bold text-amber-700">{val || '0:00'}</span>;
+}
 
-  const handleSelectSeat = (seatOrId) => {
-    if (session) {
-      showToast('You already have an active session. End it first.', 'error');
-      return;
+export default function StudentDashboard({ entrance, consumeEntrance, navigate, studentId, showToast }) {
+  const store = useLibraryStore();
+  const now = Date.now();
+
+  const currentUserId = studentId || 'TIET101';
+  const sessions = store.sessions;
+  
+  // Find current user's active session
+  const mySession = useMemo(() => {
+    return Object.values(sessions).find(
+      s => s.studentId === currentUserId && ['reserved','checked_in','on_break'].includes(s.status)
+    );
+  }, [sessions, currentUserId]);
+
+  // Re-derive status for all seats
+  const enrichedSeats = useMemo(() => {
+    return Object.values(store.seats).map(s => ({
+      ...s,
+      status: deriveStatus(s, store.sessions[s.id], now)
+    }));
+  }, [store.seats, store.sessions, now]);
+
+  const activeFloorSeats = enrichedSeats.filter(s => s.floor === store.activeFloor);
+  const availableCount = activeFloorSeats.filter(s => s.status === 'Available').length;
+  const occupiedTotal = enrichedSeats.length - enrichedSeats.filter(s => s.status === 'Available').length;
+  const occupancyPercent = Math.round((occupiedTotal / (enrichedSeats.length || 1)) * 100);
+
+  const selectedSeat = enrichedSeats.find(s => s.id === store.selectedSeatId);
+  
+  // Booking & UI state
+  const [selectedDuration, setSelectedDuration] = useState(120);
+  const [cameraPreset, setCameraPreset] = useState('iso');
+  const [presetNonce, setPresetNonce] = useState(0);
+  const [mobileFloorOpen, setMobileFloorOpen] = useState(false);
+  const [zoneFilter, setZoneFilter] = useState('all');
+
+  // Expose test hooks for automated verification
+  useEffect(() => {
+    window.__selectSeat = (id) => store.actions.selectSeat(id);
+    window.__setView = (v) => store.actions.setView(v);
+    window.__setActiveFloor = (f) => store.actions.setActiveFloor(f);
+    window.__setZoneFilter = (z) => setZoneFilter(z);
+    return () => {
+      delete window.__selectSeat;
+      delete window.__setView;
+      delete window.__setActiveFloor;
+      delete window.__setZoneFilter;
+    };
+  }, [store.actions]);
+
+  // Filter seats by zone if selected
+  const displayedSeats = useMemo(() => {
+    if (zoneFilter === 'window') return activeFloorSeats.filter(s => s.nearWindow);
+    if (zoneFilter === 'silent') return activeFloorSeats.filter(s => s.zone === 'z-left');
+    if (zoneFilter === 'digital') return activeFloorSeats.filter(s => s.zone === 'z-right');
+    if (zoneFilter === 'available') return activeFloorSeats.filter(s => s.status === 'Available');
+    return activeFloorSeats;
+  }, [activeFloorSeats, zoneFilter]);
+
+  // Auto-clear selection if switching floor
+  useEffect(() => {
+    if (selectedSeat && selectedSeat.floor !== store.activeFloor) {
+      store.actions.selectSeat(null);
     }
-    const id = typeof seatOrId === 'string' ? seatOrId : seatOrId.id;
-    setSelectedSeatId(id);
+  }, [store.activeFloor, selectedSeat, store.actions]);
+
+  const [busy,setBusy] = useState(false);
+  async function command(action, message) {
+    if (busy) return; setBusy(true);
+    try {
+      await store.actions.command(action, {studentId:currentUserId, seatId:selectedSeat?.id || '', sessionId:mySession?.id || '', durationMin:selectedDuration});
+      showToast(message);
+    } catch (error) { showToast(error.message, 'error'); } finally {setBusy(false);}
+  }
+  const handleBooking = () => command('book','Seat held. Check in within five minutes.');
+  const handleStartBreak = () => command('break','Your 30-minute break has started.');
+  const handleEndBreak = () => command('resume','Welcome back.');
+  const handleEndSession = () => command('checkout','Seat released.');
+  const [chatOpen,setChatOpen] = useState(false);
+  const [finder,setFinder] = useState(false);
+  const [windowOnly,setWindowOnly] = useState(false);
+  const [powerOnly,setPowerOnly] = useState(false);
+  const matches = activeFloorSeats.filter(s => s.status === 'Available' && (!windowOnly || s.nearWindow) && (!powerOnly || s.hasPower));
+  const [replay,setReplay] = useState(0);
+  const [bookFinder, setBookFinder] = useState(false);
+  const [book, setBook] = useState(null);
+  function locateBook(item) {
+    store.actions.selectSeat(null);
+    store.actions.setActiveFloor(item.floor);
+    store.actions.setView('3d');
+    setBook({...item});
+    setBookFinder(false);
+  }
+  const triggerCamera = (preset) => {
+    setBook(null);
+    setCameraPreset(preset);
+    setPresetNonce(prev => prev + 1);
   };
 
-  const handleBookClick = () => {
-    if (!selectedSeat) return;
-    if (selectedSeat.status !== 'Available') {
-      showToast('This seat is no longer available.', 'error');
-      return;
-    }
-    setShowConfirmDialog(true);
-  };
-
-  const confirmBooking = () => {
-    if (!selectedSeat || selectedSeat.status !== 'Available') {
-      showToast('Booking failed. Seat is not available.', 'error');
-      setShowConfirmDialog(false);
-      return;
-    }
-    setShowConfirmDialog(false);
-    updateSeat(selectedSeat.id, 'Occupied', { studentId, startTime: Date.now(), breakEndTime: null }, `Student ${studentId} occupied ${selectedSeat.id}`);
-    setSession({ seatId: selectedSeat.id, startTime: Date.now(), status: 'active', breakEndTime: null });
-    showToast(`Seat ${selectedSeat.id} booked successfully.`, 'success');
-    // keep selectedSeatId as is
-  };
-
-  const [recommendedSeats, setRecommendedSeats] = useState([]);
-
-  const findSeatForMe = () => {
-    const candidates = floorSeats.filter(s => {
-      if (s.status !== 'Available') return false;
-      if (filters.zone !== 'All Zones' && s.zone !== filters.zone) return false;
-      if (filters.type !== 'All Types' && s.type !== filters.type) return false;
-      if (filters.nearWindow && !s.nearWindow) return false;
-      if (filters.powerOutlet && !s.hasPower) return false;
-      return true;
-    });
-
-    if (candidates.length > 0) {
-      // Shuffle array
-      const shuffled = candidates.sort(() => 0.5 - Math.random());
-      const selected = shuffled.slice(0, Math.min(4, candidates.length));
-      setRecommendedSeats(selected);
-      showToast(`Found ${selected.length} matching seats.`, 'info');
-    } else {
-      setRecommendedSeats([]);
-      showToast('No exact matches found on this floor.', 'error');
-    }
-  };
-
-  const availableZones = ['All Zones', ...new Set(floorSeats.map(s => s.zone))];
-  const availableTypes = ['All Types', ...new Set(floorSeats.map(s => s.type))];
+  const floorNames = {1: 'Ground · Circulation', 2: 'First · Reading & Discussion', 3: 'Second · Engineering & Presentation', 4: 'Third · Reference & Digital Library', 5: 'Fourth · Rare Books'};
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#F8F9FA] pb-12">
+    <div className="w-full flex-1 overflow-hidden bg-[#FAF7F2] flex flex-col font-sans select-none">
       
-      {/* Hero Banner */}
-      <div className="w-full bg-[#780000] text-white relative overflow-hidden">
-        {/* Subtle background image overlay pattern (mocked via gradient/opacity for now) */}
-        <div className="absolute inset-0 opacity-10 bg-[url('https://images.unsplash.com/photo-1541339907198-e08756dedf3f?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80')] bg-cover bg-center mix-blend-overlay"></div>
+      {/* ========================================================
+          1. SLEEK INSTITUTIONAL HEADER (Formally Clean & Modern)
+         ======================================================== */}
+      <header className="booking-masthead h-16 shrink-0 bg-white/95 backdrop-blur-xl border-b border-zinc-200/80 px-4 md:px-6 flex items-center justify-between z-30 shadow-xs">
         
-        <div className="w-full px-6 lg:px-12 py-6 md:py-8 flex flex-col md:flex-row justify-between items-center relative z-10 gap-6">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-3xl font-bold tracking-tight">LIBRARYOS</h1>
-            <h2 className="text-lg font-medium text-white/90">Smart Seat Management System</h2>
-            <p className="text-xs text-white/70 tracking-widest mt-1">FIND. STUDY. RETURN.</p>
-          </div>
+        {/* Left: Brand & Institution Identity */}
+        <div className="flex items-center gap-3 md:gap-4">
+          <button 
+            onClick={() => navigate('home')}
+            className="flex items-center gap-2.5 md:gap-3 group text-left transition-transform active:scale-95"
+            title="Return to Portal"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#780000] flex items-center justify-center text-white shadow-xs group-hover:bg-[#900000] transition-colors shrink-0">
+              <span className="font-black text-sm tracking-tighter">TI</span>
+            </div>
+            <div className="flex flex-col">
+              <div className="flex items-center gap-1.5 md:gap-2">
+                <span className="font-black text-sm md:text-base tracking-tight text-zinc-900 group-hover:text-[#780000] transition-colors">
+                  LibraryOS
+                </span>
+                <span className="text-[9px] md:text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200">
+                  v3.3
+                </span>
+              </div>
+              <span className="text-[9px] md:text-[10px] font-bold uppercase tracking-wider text-zinc-400 truncate max-w-[140px] sm:max-w-none">
+                Nava Nalanda Central Library
+              </span>
+            </div>
+          </button>
 
-          <div className="hidden lg:block text-center max-w-sm italic text-white/80 font-serif text-sm">
-            "A library is a space where ideas find their home."
-            <div className="text-right text-xs mt-1 not-italic opacity-70">— TIET</div>
-          </div>
+          <div className="h-6 w-px bg-zinc-200 hidden sm:block" />
 
-          <div className="flex gap-8 items-center bg-black/20 px-6 py-3 rounded-xl border border-white/10 backdrop-blur-sm">
-            <div className="flex items-center gap-3">
-              <Stack weight="fill" className="w-8 h-8 opacity-80" />
-              <div className="flex flex-col">
-                <span className="font-bold text-lg leading-none">5</span>
-                <span className="text-[10px] uppercase tracking-widest opacity-80">Floors</span>
-              </div>
+          {/* Live Campus Telemetry Pill */}
+          <div className="hidden lg:flex items-center gap-3 bg-zinc-50 border border-zinc-200/80 px-3.5 py-1.5 rounded-full shadow-inner">
+            <div className="flex items-center gap-2">
+              <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-xs font-bold text-zinc-700 font-mono">
+                {occupiedTotal} / {enrichedSeats.length} SEATS OCCUPIED
+              </span>
             </div>
-            <div className="w-px h-8 bg-white/20"></div>
-            <div className="flex items-center gap-3">
-              <Users weight="fill" className="w-8 h-8 opacity-80" />
-              <div className="flex flex-col">
-                <span className="font-bold text-lg leading-none">240</span>
-                <span className="text-[10px] uppercase tracking-widest opacity-80">Total Seats</span>
-              </div>
+            <div className="w-16 h-1.5 bg-zinc-200 rounded-full overflow-hidden">
+              <div 
+                className="h-full bg-[#780000] rounded-full transition-all duration-500" 
+                style={{ width: `${occupancyPercent}%` }} 
+              />
             </div>
-            <div className="w-px h-8 bg-white/20"></div>
-            <div className="flex items-center gap-3">
-              <Clock weight="fill" className="w-8 h-8 opacity-80" />
-              <div className="flex flex-col">
-                <span className="font-bold text-sm leading-tight">09:00 AM - 12:00 AM</span>
-                <span className="text-[10px] uppercase tracking-widest opacity-80">Library Timings</span>
-              </div>
-            </div>
+            <span className="text-[11px] font-bold text-zinc-500 font-mono">
+              {occupancyPercent}%
+            </span>
           </div>
         </div>
-      </div>
 
-      <div className="w-full px-4 lg:px-8 mt-6 flex-1 flex flex-col min-h-0 overflow-hidden">
-        {session ? (
-          // ACTIVE SESSION VIEW
-          <div className="flex-1 flex items-center justify-center">
-            <div className="bg-white p-8 rounded-xl border border-zinc-200 shadow-xl max-w-md w-full flex flex-col items-center text-center">
-              <div className={clsx(
-                "w-20 h-20 rounded-full flex items-center justify-center mb-6 border-4",
-                session.status === 'active' ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-amber-50 text-amber-600 border-amber-100"
-              )}>
-                {session.status === 'active' ? <Chair weight="fill" className="w-10 h-10" /> : <Clock weight="fill" className="w-10 h-10" />}
-              </div>
-              <h2 className="text-4xl font-bold text-zinc-900 tracking-tighter mb-1">{session.seatId}</h2>
-              <div className="text-sm font-bold uppercase tracking-widest text-zinc-500 mb-6">
-                {session.status === 'active' ? 'Active Session' : 'Temporarily Away'}
-              </div>
-              
-              <div className="w-full bg-zinc-50 p-4 rounded-lg border border-zinc-100 mb-8 flex flex-col gap-2">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-zinc-500 font-medium">Started</span>
-                  <span className="font-bold text-zinc-900">{new Date(session.startTime).toLocaleTimeString()}</span>
-                </div>
-                {session.status === 'active' && (
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-zinc-500 font-medium">Duration</span>
-                    <LiveDuration startTime={session.startTime} />
-                  </div>
-                )}
-                {session.status === 'away' && session.breakEndTime && (
-                  <div className="flex justify-between items-center text-sm border-t border-zinc-200 pt-2 mt-1">
-                    <span className="text-amber-600 font-bold">Break Remaining</span>
-                    <BreakTimer breakEndTime={session.breakEndTime} />
-                  </div>
-                )}
-              </div>
+        {/* Right: Student Profile & Navigation */}
+        <div className="flex items-center gap-2 md:gap-3">
+          <button
+            onClick={() => navigate('home')}
+            className="hidden md:flex items-center gap-1.5 text-xs font-bold text-zinc-600 hover:text-zinc-900 px-3 py-1.5 rounded-lg hover:bg-zinc-100 transition-colors"
+          >
+            <ArrowSquareOut className="w-4 h-4" />
+            <span>Library Portal</span>
+          </button>
 
-              <div className="w-full flex flex-col gap-3">
-                {session.status === 'active' ? (
-                  <button onClick={() => {
-                    const dur = isDemoMode ? libraryConfig.BREAK_DURATION : 30 * 60 * 1000;
-                    updateSeat(session.seatId, 'Away', { breakEndTime: Date.now() + dur });
-                    setSession({...session, status: 'away', breakEndTime: Date.now() + dur});
-                  }} className="w-full py-3.5 bg-amber-100 text-amber-800 hover:bg-amber-200 transition-colors font-bold rounded shadow-sm">
-                    Take a Break
-                  </button>
-                ) : (
-                  <button onClick={() => {
-                    updateSeat(session.seatId, 'Occupied', { breakEndTime: null });
-                    setSession({...session, status: 'active', breakEndTime: null});
-                  }} className="w-full py-3.5 bg-emerald-600 text-white hover:bg-emerald-500 transition-colors font-bold rounded shadow-sm">
-                    Return to Seat
-                  </button>
-                )}
-                <button onClick={() => {
-                  updateSeat(session.seatId, 'Available', { studentId: null, startTime: null, breakEndTime: null });
-                  setSession(null);
-                }} className="w-full py-3.5 bg-zinc-100 text-zinc-700 hover:bg-zinc-200 transition-colors font-bold rounded shadow-sm">
-                  End Session
-                </button>
-              </div>
+          {/* User Badge */}
+          <div className="flex items-center gap-2 bg-zinc-100/90 border border-zinc-200 px-2.5 py-1 md:px-3 md:py-1.5 rounded-xl">
+            <div className="w-5 h-5 md:w-6 md:h-6 rounded-lg bg-[#780000]/10 text-[#780000] font-black text-xs flex items-center justify-center">
+              {currentUserId.slice(0, 2)}
             </div>
+            <span className="text-xs font-black tracking-wide text-zinc-800 font-mono">
+              {currentUserId}
+            </span>
+            {mySession && (
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" title="Active Booking" />
+            )}
           </div>
-        ) : (
-          // SEAT SELECTION VIEW
-          <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
-            
-            {/* Left Panel: Floor + Filters */}
-            <div className="w-full lg:w-64 flex flex-col gap-6 shrink-0 overflow-y-auto pb-4 hide-scrollbar">
-              
-              {/* Floor Selector Card */}
-              <div className="bg-white rounded-xl shadow-[0_2px_10px_-3px_rgba(6,81,237,0.1)] border border-zinc-100 overflow-hidden">
-                <div className="flex items-center gap-2 p-4 border-b border-zinc-100">
-                  <Stack className="w-5 h-5 text-zinc-800" weight="bold" />
-                  <h3 className="font-bold text-sm uppercase tracking-widest text-zinc-800">Select Floor</h3>
-                </div>
-                <div className="flex flex-col p-2 gap-1">
-                  {[
-                    { id: 1, name: 'Silent Study' },
-                    { id: 2, name: 'General Study' },
-                    { id: 3, name: 'Group Study' },
-                    { id: 4, name: 'Journals & Reading' },
-                    { id: 5, name: 'Research & Special' }
-                  ].map(f => (
-                    <button 
-                      key={f.id}
-                      onClick={() => { setActiveFloor(f.id); setSelectedSeat(null); }}
-                      className={clsx(
-                        "flex items-center justify-between px-4 py-3 rounded-lg text-sm font-semibold transition-all",
-                        activeFloor === f.id 
-                          ? "bg-[#780000] text-white shadow-md shadow-red-900/20 translate-x-1" 
-                          : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900"
-                      )}
-                    >
-                      <span>Floor {f.id}</span>
-                      <span className={clsx("text-xs font-normal", activeFloor === f.id ? "text-red-100" : "text-zinc-400")}>{f.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              {/* Filters Card */}
-              <div className="bg-white rounded-xl shadow-[0_2px_10px_-3px_rgba(6,81,237,0.1)] border border-zinc-100 overflow-hidden">
-                <div className="flex items-center gap-2 p-4 border-b border-zinc-100">
-                  <MagnifyingGlass className="w-5 h-5 text-zinc-800" weight="bold" />
-                  <h3 className="font-bold text-sm uppercase tracking-widest text-zinc-800">Find a Seat</h3>
-                </div>
-                <div className="p-4 flex flex-col gap-4">
-                  
-                  <label className="flex flex-col gap-1.5 text-xs font-bold text-zinc-500 uppercase tracking-wider">
-                    Zone
-                    <select 
-                      value={filters.zone} 
-                      onChange={e => setFilters({...filters, zone: e.target.value})}
-                      className="p-2.5 bg-zinc-50 border border-zinc-200 rounded-lg text-zinc-800 focus:border-[#780000] outline-none font-medium normal-case tracking-normal"
-                    >
-                      {availableZones.map(z => <option key={z} value={z}>{z}</option>)}
-                    </select>
-                  </label>
+          {/* Logout Button */}
+          <button 
+            onClick={() => navigate('home')}
+            className="p-1.5 md:p-2 hover:bg-red-50 text-zinc-500 hover:text-red-700 rounded-xl transition-all"
+            title="Logout"
+          >
+            <SignOut weight="bold" className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
 
-                  <label className="flex flex-col gap-1.5 text-xs font-bold text-zinc-500 uppercase tracking-wider">
-                    Seat Type
-                    <select 
-                      value={filters.type} 
-                      onChange={e => setFilters({...filters, type: e.target.value})}
-                      className="p-2.5 bg-zinc-50 border border-zinc-200 rounded-lg text-zinc-800 focus:border-[#780000] outline-none font-medium normal-case tracking-normal"
-                    >
-                      {availableTypes.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  </label>
-
-                  <div className="flex flex-col gap-2.5 mt-1">
-                    <label className="flex items-center gap-3 text-sm font-medium text-zinc-700 cursor-pointer">
-                      <input type="checkbox" checked={filters.nearWindow} onChange={e => setFilters({...filters, nearWindow: e.target.checked})} className="accent-[#780000] w-4 h-4 rounded" />
-                      Near Window
-                    </label>
-                    <label className="flex items-center gap-3 text-sm font-medium text-zinc-700 cursor-pointer">
-                      <input type="checkbox" checked={filters.powerOutlet} onChange={e => setFilters({...filters, powerOutlet: e.target.checked})} className="accent-[#780000] w-4 h-4 rounded" />
-                      Power Outlet
-                    </label>
-                    <label className="flex items-center gap-3 text-sm font-medium text-zinc-700 cursor-pointer">
-                      <input type="checkbox" checked={filters.availableOnly} onChange={e => setFilters({...filters, availableOnly: e.target.checked})} className="accent-[#780000] w-4 h-4 rounded" />
-                      Available Only
-                    </label>
-                  </div>
-
-                  <button className="mt-2 w-full py-3 bg-[#780000] text-white font-bold text-sm rounded-lg hover:bg-[#5a0000] transition-colors shadow-md flex items-center justify-center gap-2">
-                    <SearchIcon weight="bold" />
-                    {floorSeats.filter(s => {
-                      if (filters.availableOnly && s.status !== 'Available') return false;
-                      if (filters.zone !== 'All Zones' && s.zone !== filters.zone) return false;
-                      if (filters.type !== 'All Types' && s.type !== filters.type) return false;
-                      if (filters.nearWindow && !s.nearWindow) return false;
-                      if (filters.powerOutlet && !s.hasPower) return false;
-                      return true;
-                    }).length} seats match
-                  </button>
-
-                  <button 
-                    onClick={findSeatForMe}
-                    className="w-full py-2.5 bg-white border border-zinc-200 text-zinc-700 font-bold text-sm rounded-lg hover:bg-zinc-50 transition-colors flex items-center justify-center gap-2"
-                  >
-                    <MagicWand weight="bold" />
-                    Find a Seat for Me
-                  </button>
-
-                  {recommendedSeats.length > 0 && (
-                    <div className="mt-4 p-3 bg-emerald-50 rounded-lg border border-emerald-100">
-                      <h4 className="text-[10px] font-bold uppercase tracking-widest text-emerald-800 mb-2">Recommended for You</h4>
-                      <div className="flex flex-col gap-2">
-                        {recommendedSeats.map(seat => (
-                          <button
-                            key={seat.id}
-                            onClick={() => handleSelectSeat(seat.id)}
-                            className="flex items-center justify-between p-2 bg-white rounded border border-emerald-200 hover:border-emerald-400 transition-colors text-left"
-                          >
-                            <span className="font-bold text-emerald-900 text-sm">{seat.id}</span>
-                            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded">{seat.zone}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+      {/* ========================================================
+          2. CANVAS WORKSPACE + FLOATING HUD OVERLAYS
+         ======================================================== */}
+      <div className="flex-1 relative min-h-[480px] flex overflow-hidden">
+        
+        {/* Main 3D Canvas Area */}
+        <div className="flex-1 relative overflow-hidden bg-gradient-to-b from-[#FBF9F5] to-[#EFEAE1]">
+          
+          <Suspense fallback={
+            <div className="absolute inset-0 flex items-center justify-center bg-[#FAF7F2]">
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-9 h-9 border-3 border-[#780000] border-t-transparent rounded-full animate-spin" />
+                <span className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
+                  Initializing Architectural Engine...
+                </span>
               </div>
             </div>
+          }>
+            <InteractiveSeatMap book={book?.floor === store.activeFloor ? book : null} key={replay} entrance={entrance || (replay > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)} consumeEntrance={consumeEntrance} floor={store.activeFloor} 
+              seats={displayedSeats} 
+              selectedSeatId={store.selectedSeatId}
+              onSelectSeat={id => {setBook(null);store.actions.selectSeat(id)}}
+              viewMode={store.view}
+              cameraPreset={cameraPreset}
+              presetNonce={presetNonce}
+            />
+          </Suspense>
 
-            {/* Center: Map Area */}
-            <div className="flex-1 flex flex-col min-h-[640px] min-w-0">
-              
-              {/* Map Container */}
-              <div className="relative w-full h-full bg-[#E5E7EB] rounded-2xl border border-zinc-200 overflow-hidden shadow-inner">
-                
-                {/* Overlaid UI inside Map Container so it matches Mockup exactly */}
-                <div className="absolute top-4 left-4 z-10 flex bg-white p-1 rounded-xl shadow-lg border border-zinc-200">
-                  <button onClick={() => setViewMode('3d')} className={clsx("px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all", viewMode === '3d' ? "bg-[#780000] text-white shadow-md" : "text-zinc-500 hover:bg-zinc-50")}>
-                    <Cube weight="fill"/> 3D View
-                  </button>
-                  <button onClick={() => setViewMode('2d')} className={clsx("px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all", viewMode === '2d' ? "bg-[#780000] text-white shadow-md" : "text-zinc-500 hover:bg-zinc-50")}>
-                    <MapIcon weight="fill"/> 2D Floor Map
-                  </button>
-                  <button onClick={() => setViewMode('list')} className={clsx("px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all", viewMode === 'list' ? "bg-[#780000] text-white shadow-md" : "text-zinc-500 hover:bg-zinc-50")}>
-                    <List weight="fill"/> List View
-                  </button>
-                </div>
-
-                {viewMode !== 'list' && (
-                  <div className="absolute bottom-4 left-4 z-10 bg-white/90 backdrop-blur-sm px-4 py-2 sm:px-6 sm:py-3 rounded-xl shadow-lg border border-zinc-200 flex flex-wrap items-center gap-3 sm:gap-6 max-w-[calc(100%-32px)]">
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" /><span className="text-[10px] sm:text-xs font-bold text-zinc-700 whitespace-nowrap">Available</span></div>
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-red-500 shrink-0" /><span className="text-[10px] sm:text-xs font-bold text-zinc-700 whitespace-nowrap">Occupied</span></div>
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-amber-500 shrink-0" /><span className="text-[10px] sm:text-xs font-bold text-zinc-700 whitespace-nowrap">Temporarily Away</span></div>
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-blue-500 shrink-0" /><span className="text-[10px] sm:text-xs font-bold text-zinc-700 whitespace-nowrap">Reserved</span></div>
-                    <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-zinc-400 shrink-0" /><span className="text-[10px] sm:text-xs font-bold text-zinc-700 whitespace-nowrap">Maintenance</span></div>
-                  </div>
-                )}
-
-                <InteractiveSeatMap 
-                  seats={floorSeats}
-                  selectedSeatId={selectedSeat?.id}
-                  onSelectSeat={handleSelectSeat}
-                  viewMode={viewMode}
-                  setViewMode={setViewMode}
-                  activeFilters={filters}
-                />
-              </div>
-
-              {/* Quick Pick Strip */}
-              <div className="mt-4 bg-white rounded-xl shadow-sm border border-zinc-200 p-3 flex items-center gap-3 overflow-x-auto hide-scrollbar">
-                <span className="text-sm font-bold text-zinc-800 shrink-0 ml-2 mr-4">Quick Picks (Available Now)</span>
-                {floorSeats.filter(s => s.status === 'Available').slice(0, 15).map(seat => (
-                  <button 
-                    key={seat.id}
-                    onClick={() => handleSelectSeat(seat)}
+          {/* ----------------------------------------------------
+              HUD 1: VIEW TABS (Top Left Floating Segmented Dock)
+             ---------------------------------------------------- */}
+          <div className="seat-tools absolute top-3 left-3 md:top-4 md:left-4 flex flex-col gap-2 z-20">
+            <div className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] border border-white/80 p-1 md:p-1.5 flex gap-1">
+              {[
+                { id: '3d', label: '3D Twin', short: '3D', icon: Cube },
+                { id: '2d', label: '2D Plan', short: '2D', icon: PresentationChart },
+                { id: 'list', label: 'Roster', short: 'List', icon: List }
+              ].map(tab => {
+                const Icon = tab.icon;
+                const isActive = store.view === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => {setBook(null);store.actions.setView(tab.id)}}
                     className={clsx(
-                      "shrink-0 flex items-center gap-3 px-4 py-2.5 rounded-lg text-xs font-bold transition-all border",
-                      selectedSeat?.id === seat.id 
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-800 shadow-sm" 
-                        : "bg-white border-zinc-200 text-zinc-700 hover:border-emerald-300 hover:bg-zinc-50"
+                      "px-2.5 md:px-3.5 py-1.5 md:py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all duration-200",
+                      isActive 
+                        ? "bg-[#780000] text-white shadow-sm shadow-red-900/20 scale-[1.02]" 
+                        : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/60"
                     )}
                   >
-                    <div className="flex flex-col items-start text-left">
-                      <span className="text-sm">{seat.id}</span>
-                      <span className="text-[10px] uppercase font-medium text-emerald-600">Available</span>
-                    </div>
-                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 ml-2" />
+                    <Icon weight={isActive ? 'fill' : 'bold'} className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                    <span className="hidden sm:inline">{tab.label}</span>
+                    <span className="sm:hidden">{tab.short}</span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
 
-            {/* Right Panel: Selected Seat Details */}
-            <div className="w-full lg:w-80 flex flex-col shrink-0">
-              <div className="bg-white rounded-xl shadow-[0_2px_10px_-3px_rgba(6,81,237,0.1)] border border-zinc-100 flex flex-col h-full overflow-hidden relative">
-                
-                {/* Header */}
-                <div className="flex items-center justify-between p-4 border-b border-zinc-100">
-                  <div className="flex items-center gap-2 text-zinc-800">
-                    <List weight="bold" className="w-5 h-5" />
-                    <h3 className="font-bold text-sm uppercase tracking-widest">Seat Details</h3>
-                  </div>
-                  {selectedSeat && (
-                    <button onClick={() => setSelectedSeat(null)} className="text-zinc-400 hover:text-zinc-700 transition-colors">
-                      <X weight="bold" className="w-5 h-5" />
+            <div className="finder-tools pointer-events-auto">
+              <button className="finder-trigger" aria-expanded={finder} onClick={()=>{setBookFinder(false);setFinder(!finder);setChatOpen(false)}}><Chair size={17}/> Find a seat</button>
+              <button onClick={()=>{setBook(null);setBookFinder(false);store.actions.selectSeat(null);store.actions.setActiveFloor(1);store.actions.setView('3d');setPresetNonce(0);setReplay(n=>n+1)}}>Replay entrance</button>
+              <button aria-expanded={chatOpen} onClick={()=>{setBookFinder(false);setChatOpen(!chatOpen);setFinder(false)}}>Floor chat</button>
+              <button aria-haspopup="dialog" onClick={()=>{setFinder(false);setChatOpen(false);setBookFinder(true)}}>Find a book</button>
+              {bookFinder && <BookFinder onClose={()=>setBookFinder(false)} onLocate={locateBook} floorNames={floorNames}/>}
+              {chatOpen && <FloorChat key={store.activeFloor} floor={store.activeFloor} studentId={currentUserId} close={()=>setChatOpen(false)}/>}
+              {finder && <section className="seat-finder" aria-label="Seat finder" onKeyDown={e=>{if(e.key==='Escape') {setFinder(false);document.querySelector('.finder-trigger')?.focus()}}}>
+                <header><div><small>{floorNames[store.activeFloor]}</small><h2>Find a seat</h2></div><button aria-label="Close seat finder" onClick={()=>setFinder(false)}><X size={18}/></button></header>
+                <div className="finder-options">
+                  <button aria-pressed={windowOnly} onClick={()=>setWindowOnly(!windowOnly)}><Sun size={16}/> Window seat</button>
+                  <button aria-pressed={powerOnly} onClick={()=>setPowerOnly(!powerOnly)}><Plug size={16}/> Power outlet</button>
+                </div>
+                <p className="finder-count" role="status">{matches.length} available {matches.length===1?'seat':'seats'}{matches.length>3?' · Showing 3':''}</p>
+                {matches.slice(0,3).map(seat=><button className="finder-result" key={seat.id} aria-label={'View seat '+seat.id+' on map'} onClick={()=>{setZoneFilter('all');store.actions.setView('3d');triggerCamera('focus');store.actions.selectSeat(seat.id);setFinder(false)}}>
+                  <span className="finder-chair"><Chair size={21}/></span><span><strong>{seat.id}</strong><small>{seat.nearWindow?'Window bay':seat.zone==='z-left'?'West wing':'East wing'}{seat.hasPower?' · Power outlet':''}</small></span><CaretRight size={16}/>
+                </button>)}
+                {!matches.length && <p className="finder-empty">{windowOnly||powerOnly?<button onClick={()=>{setPowerOnly(false);setWindowOnly(false)}}>Clear preferences</button>:'Choose another floor to see available seats.'}</p>}
+              </section>}
+            </div>
+            <div className="hidden sm:flex items-center gap-1 bg-white/85 backdrop-blur-xl rounded-xl border border-white/80 p-1 shadow-xs">
+              {[
+                { id: 'all', label: 'All Seats' },
+                { id: 'window', label: 'Window Bay' },
+                { id: 'silent', label: 'Silent Stacks' },
+                { id: 'available', label: 'Available Only' }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setZoneFilter(f.id)}
+                  className={clsx(
+                    "px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all",
+                    zoneFilter === f.id
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100/70"
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* ----------------------------------------------------
+              HUD 2: FLOOR SELECTOR & TELEMETRY (Top Right HUD)
+             ---------------------------------------------------- */}
+          <div className={clsx(
+            "floor-tools absolute top-3 md:top-4 z-20 transition-all duration-200",
+            (selectedSeat || mySession) ? "right-3 md:right-[404px]" : "right-3 md:right-4"
+          )}>
+            
+            {/* Mobile Compact Trigger Pill */}
+            <div className="md:hidden">
+              <button
+                onClick={() => setMobileFloorOpen(!mobileFloorOpen)}
+                className="bg-white/95 backdrop-blur-xl rounded-xl shadow-md border border-white/90 px-3 py-2 flex items-center gap-2 text-xs font-black text-zinc-800"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>F{store.activeFloor} • {availableCount} Free</span>
+                <CaretDown className="w-3 h-3 text-zinc-500" />
+              </button>
+            </div>
+
+            {/* Desktop Full Card / Mobile Dropdown */}
+            <div className={clsx(
+              "bg-white/95 backdrop-blur-xl rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-white/90 p-4 transition-all duration-200",
+              mobileFloorOpen ? "block absolute right-0 top-11 w-64 shadow-2xl" : "hidden md:block w-72"
+            )}>
+              <div className="flex justify-between items-start mb-3">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-[#780000]">
+                    Level Selection
+                  </span>
+                  <h3 className="font-black text-zinc-900 text-sm tracking-tight">
+                    {floorNames[store.activeFloor] || `Floor ${store.activeFloor}`}
+                  </h3>
+                </div>
+                <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono">
+                  {availableCount} Free
+                </span>
+              </div>
+              
+              {/* Floor Buttons F1 - F5 */}
+              <div className="grid grid-cols-5 gap-1.5 mb-3.5">
+                {[1, 2, 3, 4, 5].map(f => {
+                  const isActive = store.activeFloor === f;
+                  return (
+                    <button
+                      key={f}
+                      onClick={() => {
+                        setBook(null);
+                        store.actions.setActiveFloor(f);
+                        setMobileFloorOpen(false);
+                      }}
+                      className={clsx(
+                        "py-2 rounded-xl text-xs font-black transition-all duration-150 flex flex-col items-center gap-0.5",
+                        isActive 
+                          ? "bg-[#780000] text-white shadow-sm ring-2 ring-[#780000]/30 scale-105" 
+                          : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200/80 hover:text-zinc-900"
+                      )}
+                    >
+                      <span>F{f}</span>
                     </button>
+                  );
+                })}
+              </div>
+
+              {/* Quick Metrics Bar */}
+              <div className="flex items-center justify-between border-t border-zinc-100 pt-2.5 text-[11px] font-medium text-zinc-500">
+                <span className="flex items-center gap-1">
+                  <Plug className="w-3.5 h-3.5 text-amber-500" weight="fill" /> 100% Power
+                </span>
+                <span className="flex items-center gap-1">
+                  <Sun className="w-3.5 h-3.5 text-sky-500" weight="fill" /> Daylight Bay
+                </span>
+                <span className="font-mono font-bold text-zinc-700">
+                  {activeFloorSeats.length} Seats
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* ----------------------------------------------------
+              HUD 3: STATUS LEGEND (Bottom Left Pill Dock)
+             ---------------------------------------------------- */}
+          <div className="absolute bottom-3 left-3 md:bottom-4 md:left-4 bg-white/95 backdrop-blur-xl rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] border border-white/80 px-3 md:px-4 py-2 md:py-2.5 flex items-center gap-3 md:gap-4 z-20 max-w-[calc(100vw-80px)] overflow-x-auto">
+            {[
+              { label: 'Available', color: 'bg-emerald-500', pulse: true },
+              { label: 'Occupied', color: 'bg-red-500' },
+              { label: 'Away (30m)', color: 'bg-amber-500', pulse: true },
+              { label: 'Reserved', color: 'bg-blue-500' },
+              { label: 'Service', color: 'bg-zinc-400' }
+            ].map(l => (
+              <div key={l.label} className="flex items-center gap-1.5 md:gap-2 shrink-0">
+                <div className={clsx("w-2 md:w-2.5 h-2 md:h-2.5 rounded-full", l.color, l.pulse && "animate-pulse")} />
+                <span className="text-[10px] md:text-[11px] font-extrabold text-zinc-700 tracking-wide whitespace-nowrap">{l.label}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* ----------------------------------------------------
+              HUD 4: INTERACTIVE CAMERA CONTROLS (Bottom Right)
+             ---------------------------------------------------- */}
+          {store.view === '3d' && (
+            <div className={clsx(
+              "absolute bottom-3 md:bottom-4 flex flex-col gap-2 z-20 transition-all duration-200",
+              (selectedSeat || mySession) ? "right-3 md:right-[404px]" : "right-3 md:right-4"
+            )}>
+              <button 
+                onClick={() => triggerCamera('reset')}
+                className="w-10 h-10 md:w-11 md:h-11 bg-white/95 backdrop-blur-xl rounded-xl shadow-[0_4px_20px_rgb(0,0,0,0.08)] border border-white flex items-center justify-center text-zinc-700 hover:text-zinc-900 hover:bg-white hover:scale-105 active:scale-95 transition-all"
+                title="Reset Camera View"
+              >
+                <Crosshair weight="bold" className="w-4 h-4 md:w-5 md:h-5 text-[#780000]" />
+              </button>
+              <button 
+                onClick={() => triggerCamera('top')}
+                className={clsx(
+                  "w-10 h-10 md:w-11 md:h-11 backdrop-blur-xl rounded-xl shadow-[0_4px_20px_rgb(0,0,0,0.08)] border border-white flex items-center justify-center font-black text-xs uppercase tracking-wider transition-all",
+                  cameraPreset === 'top' ? "bg-[#780000] text-white" : "bg-white/95 text-zinc-700 hover:bg-white hover:scale-105"
+                )}
+                title="Top-Down Plan View"
+              >
+                <Compass weight="bold" className="w-4 h-4 md:w-5 md:h-5" />
+              </button>
+              <button 
+                onClick={() => triggerCamera('iso')}
+                className={clsx(
+                  "w-10 h-10 md:w-11 md:h-11 backdrop-blur-xl rounded-xl shadow-[0_4px_20px_rgb(0,0,0,0.08)] border border-white flex items-center justify-center font-black text-xs uppercase tracking-wider transition-all",
+                  cameraPreset === 'iso' ? "bg-[#780000] text-white" : "bg-white/95 text-zinc-700 hover:bg-white hover:scale-105"
+                )}
+                title="Cinematic Isometric 3D View"
+              >
+                <Cube weight="bold" className="w-4 h-4 md:w-5 md:h-5" />
+              </button>
+            </div>
+          )}
+
+        </div>
+
+        {/* ========================================================
+            3. RIGHT DOCKED SEAT COMMAND CENTER (Floating Overlay Drawer)
+           ======================================================== */}
+        {(selectedSeat || mySession) && (
+          <aside className="booking-drawer fixed inset-x-0 bottom-0 md:absolute md:inset-y-0 md:right-0 md:left-auto md:w-96 max-h-[85vh] md:max-h-none bg-white/95 backdrop-blur-2xl border-t md:border-t-0 md:border-l border-zinc-200/90 shadow-2xl flex flex-col z-30 overflow-y-auto rounded-t-3xl md:rounded-none animate-in slide-in-from-bottom md:slide-in-from-right duration-200">
+            <div className="p-5 md:p-6 flex flex-col h-full justify-between">
+              
+              {/* --- SCENARIO A: ACTIVE BOOKING SESSION --- */}
+              {mySession && (!selectedSeat || selectedSeat.id === mySession.seatId) ? (
+                <div className="flex flex-col">
+                  {/* Top Status */}
+                  <div className="flex items-center justify-between mb-4 md:mb-6">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-[#780000]">
+                      Active Live Session
+                    </span>
+                    <span className={clsx(
+                      "text-xs font-bold uppercase px-2.5 py-1 rounded-full flex items-center gap-1.5",
+                      mySession.status === 'checked_in' ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                    )}>
+                      <span className={clsx("w-2 h-2 rounded-full", mySession.status === 'checked_in' ? "bg-emerald-500 animate-pulse" : "bg-amber-500")} />
+                      {mySession.status === 'checked_in' ? 'Seated' : 'Away on Break'}
+                    </span>
+                  </div>
+
+                  {/* Seat Hero Emblem */}
+                  <div className="flex flex-col items-center text-center p-5 md:p-6 bg-zinc-50 rounded-2xl border border-zinc-200/80 mb-5">
+                    <div className="w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-[#780000] text-white flex items-center justify-center shadow-md mb-2.5">
+                      <Chair weight="fill" className="w-7 h-7 md:w-8 md:h-8" />
+                    </div>
+                    <h2 className="text-2xl md:text-3xl font-black text-zinc-900 tracking-tight">{mySession.seatId}</h2>
+                    <span className="text-xs text-zinc-500 font-medium mt-1">{floorNames[store.seats[mySession.seatId]?.floor]}</span>
+                  </div>
+
+                  {/* Time Counters Card */}
+                  <div className="bg-white border border-zinc-200 rounded-2xl p-4 shadow-xs mb-5 space-y-3">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-zinc-500 font-medium">Session Started</span>
+                      <span className="font-bold text-zinc-800 font-mono">
+                        {new Date(mySession.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-zinc-500 font-medium">Active Duration</span>
+                      <LiveDuration startTime={mySession.startTime} />
+                    </div>
+
+                    {mySession.status === 'on_break' && (
+                      <div className="flex justify-between items-center text-xs pt-2 border-t border-zinc-100">
+                        <span className="text-amber-700 font-bold flex items-center gap-1">
+                          <Clock weight="fill" className="w-3.5 h-3.5" /> Break Time Remaining
+                        </span>
+                        <BreakCountdown breakEndTime={mySession.breakEndsAt} />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Session Action Controls */}
+                  <div className="space-y-2.5">
+                    {mySession.status === 'reserved' ? <button className='p-3 bg-white rounded-lg' onClick={()=>command('checkin','Checked in')}>Check in at seat · <BreakCountdown breakEndTime={mySession.holdEndsAt}/></button> : mySession.status === 'checked_in' ? (
+                      <button
+                        onClick={handleStartBreak}
+                        className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm active:scale-98"
+                      >
+                        <Clock weight="bold" className="w-4 h-4" />
+                        <span>Step Away (30-Min Break)</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={handleEndBreak}
+                        className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm active:scale-98"
+                      >
+                        <CheckCircle weight="bold" className="w-4 h-4" />
+                        <span>I am Back (Resume Study)</span>
+                      </button>
+                    )}
+
+                    <button
+                      onClick={handleEndSession}
+                      className="w-full py-3 px-4 rounded-xl border-2 border-red-200 text-red-700 hover:bg-red-50 font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                    >
+                      <span>Check Out & Release Seat</span>
+                    </button>
+                  </div>
+                </div>
+              ) : selectedSeat ? (
+                /* --- SCENARIO B: INSPECTED SEAT DETAILS & BOOKING --- */
+                <div className="flex flex-col">
+                  {/* Top Bar with Close */}
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-[#780000]">
+                      Seat Details
+                    </span>
+                    <button 
+                      onClick={() => store.actions.selectSeat(null)}
+                      className="p-1 text-zinc-400 hover:text-zinc-700 rounded-lg hover:bg-zinc-100"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Seat ID Card */}
+                  <div className="flex items-start justify-between p-4 md:p-5 bg-zinc-50 rounded-2xl border border-zinc-200/80 mb-4 md:mb-5">
+                    <div>
+                      <h2 className="text-2xl md:text-3xl font-black text-zinc-900 tracking-tight mb-1">
+                        {selectedSeat.id}
+                      </h2>
+                      <span className="text-xs text-zinc-500 font-medium">
+                        {selectedSeat.nearWindow ? 'North Window Bay • Panoramic Daylight' : selectedSeat.zone === 'z-left' ? 'West Wing • Silent Academic Study' : 'East Wing • Digital Stacks'}
+                      </span>
+                    </div>
+
+                    <span className={clsx(
+                      "text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full",
+                      selectedSeat.status === 'Available' ? "bg-emerald-100 text-emerald-800" :
+                      selectedSeat.status === 'Occupied' ? "bg-red-100 text-red-800" :
+                      selectedSeat.status === 'Away' ? "bg-amber-100 text-amber-800" : "bg-zinc-100 text-zinc-800"
+                    )}>
+                      {selectedSeat.status}
+                    </span>
+                  </div>
+
+                  {/* Amenities Specs Grid */}
+                  <div className="grid grid-cols-2 gap-2 mb-4 md:mb-6">
+                    <div className="p-2.5 md:p-3 bg-white border border-zinc-200 rounded-xl flex items-center gap-2">
+                      <Plug className="w-4 h-4 md:w-5 md:h-5 text-amber-500 shrink-0" weight="fill" />
+                      <div className="flex flex-col">
+                        <span className="text-[9px] md:text-[10px] text-zinc-400 font-bold uppercase">Power</span>
+                        <span className="text-xs font-bold text-zinc-800">{selectedSeat.hasPower ? '230V + Type-C' : 'None'}</span>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 md:p-3 bg-white border border-zinc-200 rounded-xl flex items-center gap-2">
+                      <Sun className="w-4 h-4 md:w-5 md:h-5 text-sky-500 shrink-0" weight="fill" />
+                      <div className="flex flex-col">
+                        <span className="text-[9px] md:text-[10px] text-zinc-400 font-bold uppercase">Daylight</span>
+                        <span className="text-xs font-bold text-zinc-800">{selectedSeat.nearWindow ? 'Direct Window' : 'Diffused LED'}</span>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 md:p-3 bg-white border border-zinc-200 rounded-xl flex items-center gap-2">
+                      <Chair className="w-4 h-4 md:w-5 md:h-5 text-emerald-600 shrink-0" weight="fill" />
+                      <div className="flex flex-col">
+                        <span className="text-[9px] md:text-[10px] text-zinc-400 font-bold uppercase">Desk Type</span>
+                        <span className="text-xs font-bold text-zinc-800">Honey Teak Wood</span>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 md:p-3 bg-white border border-zinc-200 rounded-xl flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 md:w-5 md:h-5 text-indigo-500 shrink-0" weight="fill" />
+                      <div className="flex flex-col">
+                        <span className="text-[9px] md:text-[10px] text-zinc-400 font-bold uppercase">Noise Level</span>
+                        <span className="text-xs font-bold text-zinc-800">&lt; 34 dB (Silent)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Booking Section if Available */}
+                  {selectedSeat.status === 'Available' ? (
+                    <div className="space-y-3.5">
+                      <div>
+                        <label className="text-xs font-bold uppercase tracking-wider text-zinc-600 block mb-2">
+                          Select Study Duration
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { label: '1 Hour', min: 60 },
+                            { label: '2 Hours', min: 120 },
+                            { label: '3 Hours', min: 180 }
+                          ].map(d => (
+                            <button
+                              key={d.min}
+                              onClick={() => setSelectedDuration(d.min)}
+                              className={clsx(
+                                "py-2 rounded-xl text-xs font-bold transition-all",
+                                selectedDuration === d.min
+                                  ? "bg-[#780000] text-white shadow-xs"
+                                  : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+                              )}
+                            >
+                              {d.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button disabled={busy || !!mySession || store.connection !== "online"} onClick={()=>command('book-now','Checked in. Your study session has started.')} className="w-full rounded-xl bg-[#68182e] text-white py-3 font-bold">
+                        Book now &amp; check in
+                      </button>
+                      <button disabled={busy || !!mySession || store.connection !== "online"} onClick={handleBooking} className="w-full rounded-xl border border-[#99586b] text-[#68182e] bg-white py-3 mt-2 font-semibold">
+                        Hold for 5 minutes
+                      </button>
+                      <p role="status" className="mt-2 text-xs text-zinc-600">{busy ? 'Saving your booking…' : mySession ? 'Release your current seat first.' : 'Already at the seat? Book now starts your session. A hold expires unless you check in within 5 minutes.'}</p>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 bg-zinc-100 rounded-xl border border-zinc-200 text-center">
+                      <span className="text-xs font-medium text-zinc-600">
+                        This seat is currently <strong className="text-zinc-900">{selectedSeat.status.toLowerCase()}</strong>. Please choose another seat.
+                      </span>
+                    </div>
                   )}
                 </div>
+              ) : null}
 
-                {selectedSeat ? (
-                  <div className="flex flex-col h-full overflow-y-auto pb-6 animate-in slide-in-from-right-4 duration-300">
-                    
-                    {/* Placeholder Environment Image */}
-                    <div className="w-full h-48 bg-zinc-100 relative">
-                      <img src="https://images.unsplash.com/photo-1497215842964-222b430dc094?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" alt="Study Desk" className="w-full h-full object-cover" />
-                    </div>
-
-                    <div className="p-6 flex flex-col flex-1">
-                      <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-3xl font-bold text-zinc-900">{selectedSeat.id}</h2>
-                        <div className={clsx(
-                          "flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full",
-                          selectedSeat.status === 'Available' ? "bg-emerald-100/80 text-emerald-700" :
-                          selectedSeat.status === 'Occupied' ? "bg-red-100/80 text-red-700" :
-                          selectedSeat.status === 'Away' ? "bg-amber-100/80 text-amber-700" :
-                          selectedSeat.status === 'Reserved' ? "bg-blue-100/80 text-blue-700" :
-                          "bg-zinc-100/80 text-zinc-700"
-                        )}>
-                          <div className={clsx(
-                            "w-2 h-2 rounded-full",
-                            selectedSeat.status === 'Available' ? "bg-emerald-500" :
-                            selectedSeat.status === 'Occupied' ? "bg-red-500" :
-                            selectedSeat.status === 'Away' ? "bg-amber-500" :
-                            selectedSeat.status === 'Reserved' ? "bg-blue-500" :
-                            "bg-zinc-500"
-                          )} />
-                          {selectedSeat.status.toUpperCase()}
-                        </div>
-                      </div>
-                      
-                      <div className="flex flex-col gap-4 text-sm font-medium text-zinc-700 flex-1">
-                        <div className="flex items-center gap-4 border-b border-zinc-50 pb-3">
-                          <Stack className="w-5 h-5 text-zinc-400" />
-                          <span className="w-24 text-zinc-500">Floor</span>
-                          <span className="font-bold text-zinc-900">{selectedSeat.floor}</span>
-                        </div>
-                        <div className="flex items-center gap-4 border-b border-zinc-50 pb-3">
-                          <MapPin className="w-5 h-5 text-zinc-400" />
-                          <span className="w-24 text-zinc-500">Zone</span>
-                          <span className="font-bold text-zinc-900">{selectedSeat.zone}</span>
-                        </div>
-                        <div className="flex items-center gap-4 border-b border-zinc-50 pb-3">
-                          <Chair className="w-5 h-5 text-zinc-400" />
-                          <span className="w-24 text-zinc-500">Type</span>
-                          <span className="font-bold text-zinc-900">{selectedSeat.type}</span>
-                        </div>
-                        <div className="flex items-center gap-4 border-b border-zinc-50 pb-3">
-                          <WindowsLogo className="w-5 h-5 text-zinc-400" />
-                          <span className="w-24 text-zinc-500">Window Seat</span>
-                          <span className="font-bold text-zinc-900">{selectedSeat.nearWindow ? 'Yes' : 'No'}</span>
-                        </div>
-                        <div className="flex items-center gap-4 border-b border-zinc-50 pb-3">
-                          <Plug className="w-5 h-5 text-zinc-400" />
-                          <span className="w-24 text-zinc-500">Power Outlet</span>
-                          <span className="font-bold text-zinc-900">{selectedSeat.hasPower ? 'Yes' : 'No'}</span>
-                        </div>
-
-                        {selectedSeat.status === 'Occupied' && (
-                          <div className="mt-4 p-4 bg-zinc-50 rounded-lg text-sm text-zinc-600 italic">
-                            This seat is currently in use.
-                          </div>
-                        )}
-                        {selectedSeat.status === 'Away' && (
-                          <div className="mt-4 p-4 bg-amber-50 text-amber-800 rounded-lg text-sm italic">
-                            Student is temporarily away. Break ends soon.
-                          </div>
-                        )}
-                        {selectedSeat.status === 'Reserved' && (
-                          <div className="mt-4 p-4 bg-blue-50 text-blue-800 rounded-lg text-sm italic">
-                            This seat is reserved.
-                          </div>
-                        )}
-                        {selectedSeat.status === 'Maintenance' && (
-                          <div className="mt-4 p-4 bg-zinc-50 text-zinc-500 rounded-lg text-sm italic">
-                            This seat is currently unavailable.
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-col gap-3 mt-8">
-                        {selectedSeat.status === 'Available' && (
-                          <button 
-                            onClick={handleBookClick}
-                            className="w-full py-3.5 bg-[#780000] text-white font-bold rounded-lg hover:bg-[#5a0000] transition-colors shadow-md active:scale-[0.98] flex items-center justify-center gap-2"
-                          >
-                            <Chair weight="fill" className="w-5 h-5" />
-                            Book This Seat
-                          </button>
-                        )}
-                        <button 
-                          onClick={() => {
-                            // Focus on the nearby seats section or perform an action
-                          }}
-                          className="w-full py-3.5 bg-white border border-zinc-200 text-zinc-700 font-bold rounded-lg hover:bg-zinc-50 transition-colors flex items-center justify-center gap-2">
-                          <MapPin weight="bold" className="w-5 h-5" />
-                          View Nearby Seats
-                        </button>
-
-                        {/* We will render nearby seats dynamically without needing state by just recalculating it always but only showing if they click? 
-                        Let's just compute it directly and show it below. */}
-                        <div className="mt-4 pt-4 border-t border-zinc-100">
-                          <h4 className="text-xs font-bold uppercase tracking-widest text-zinc-400 mb-3">Nearby Available Seats</h4>
-                          <div className="flex flex-wrap gap-2">
-                            {floorSeats.filter(s => s.status === 'Available' && s.id !== selectedSeat.id)
-                              .map(s => ({ ...s, dist: Math.sqrt(Math.pow((s.x || 0) - (selectedSeat.x || 0), 2) + Math.pow((s.z || 0) - (selectedSeat.z || 0), 2)) }))
-                              .sort((a, b) => a.dist - b.dist)
-                              .slice(0, 4)
-                              .map(nearbySeat => (
-                                <button 
-                                  key={nearbySeat.id}
-                                  onClick={() => handleSelectSeat(nearbySeat.id)}
-                                  className="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-sm font-bold rounded-md hover:bg-emerald-100 transition-colors border border-emerald-200"
-                                >
-                                  {nearbySeat.id}
-                                </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col p-8 items-center justify-center h-full text-center text-zinc-500">
-                    <ImageIcon className="w-16 h-16 text-zinc-200 mb-6" weight="fill" />
-                    <h3 className="font-bold text-zinc-800 text-lg mb-2">No Seat Selected</h3>
-                    <p className="text-sm mb-8">Click a green available seat on the map or select from the Quick Picks below.</p>
-                  </div>
-                )}
+              {/* Bottom Institutional Seal */}
+              <div className="pt-4 md:pt-6 border-t border-zinc-100 text-center hidden md:block">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                  Thapar Smart Library Infrastructure
+                </span>
               </div>
             </div>
-
-          </div>
+          </aside>
         )}
+
       </div>
 
-      {/* Confirmation Dialog */}
-      {showConfirmDialog && selectedSeat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/60 p-4 animate-in fade-in duration-200 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden border border-zinc-200 p-8 flex flex-col items-center text-center">
-            <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mb-4 text-emerald-500 border border-emerald-100">
-              <CheckCircle weight="fill" className="w-10 h-10" />
-            </div>
-            <h2 className="text-2xl font-bold mb-2 text-zinc-900">Confirm Booking</h2>
-            <p className="text-sm text-zinc-600 mb-6 leading-relaxed">
-              You are about to start a study session at <b className="text-zinc-900">{selectedSeat.id}</b> in the <b className="text-zinc-900">{selectedSeat.zone}</b>.
-            </p>
-            
-            <div className="w-full flex flex-col gap-3">
-              <button onClick={confirmBooking} className="w-full bg-[#780000] hover:bg-[#5a0000] text-white px-4 py-3.5 rounded-lg font-bold transition-colors shadow-sm">
-                Confirm Booking
-              </button>
-              <button onClick={() => setShowConfirmDialog(false)} className="w-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 px-4 py-3.5 rounded-lg font-bold transition-colors">
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
-function LiveDuration({ startTime }) {
-  const [elapsed, setElapsed] = useState(Date.now() - startTime);
 
-  useEffect(() => {
-    const interval = setInterval(() => setElapsed(Date.now() - startTime), 1000);
-    return () => clearInterval(interval);
-  }, [startTime]);
 
-  const hours = Math.floor(elapsed / 3600000);
-  const minutes = Math.floor((elapsed % 3600000) / 60000);
-  const seconds = Math.floor((elapsed % 60000) / 1000);
 
-  return (
-    <span className="font-mono font-bold text-zinc-900">
-      {String(hours).padStart(2, '0')}:{String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-    </span>
-  );
-}
 
-function BreakTimer({ breakEndTime }) {
-  const [remaining, setRemaining] = useState(Math.max(0, breakEndTime - Date.now()));
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const left = Math.max(0, breakEndTime - Date.now());
-      setRemaining(left);
-      if (left === 0) clearInterval(interval);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [breakEndTime]);
 
-  const minutes = Math.floor(remaining / 60000);
-  const seconds = Math.floor((remaining % 60000) / 1000);
 
-  return (
-    <span className="font-mono font-bold text-amber-600 text-lg">
-      {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-    </span>
-  );
-}
+
