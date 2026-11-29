@@ -123,10 +123,10 @@ export default function StudentDashboard({ entrance, consumeEntrance, navigate, 
   }, [store.activeFloor, selectedSeat, store.actions]);
 
   const [busy,setBusy] = useState(false);
-  async function command(action, message) {
+  async function command(action, message, seatId = selectedSeat?.id || '') {
     if (busy) return; setBusy(true);
     try {
-      await store.actions.command(action, {studentId:currentUserId, seatId:selectedSeat?.id || '', sessionId:mySession?.id || '', durationMin:selectedDuration});
+      await store.actions.command(action, {studentId:currentUserId, seatId, sessionId:mySession?.id || '', durationMin:selectedDuration});
       showToast(message);
     } catch (error) { showToast(error.message, 'error'); } finally {setBusy(false);}
   }
@@ -267,6 +267,15 @@ export default function StudentDashboard({ entrance, consumeEntrance, navigate, 
             <InteractiveSeatMap book={book?.floor === store.activeFloor ? book : null} key={replay} entrance={entrance || (replay > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)} consumeEntrance={consumeEntrance} floor={store.activeFloor} 
               seats={displayedSeats} 
               selectedSeatId={store.selectedSeatId}
+              bookingBlocked={mySession ? 'Release ' + mySession.seatId + ' first' : busy ? 'Saving…' : store.connection !== 'online' ? 'Offline' : ''}
+              onReserveSeat={id => {
+                store.actions.selectSeat(id);
+                command('book', id + ' held. Check in within five minutes.', id);
+              }}
+              onBookSeat={id => {
+                store.actions.selectSeat(id);
+                command('book-now', 'Checked in at ' + id + '.', id);
+              }}
               onSelectSeat={id => {setBook(null);store.actions.selectSeat(id)}}
               viewMode={store.view}
               cameraPreset={cameraPreset}
@@ -505,7 +514,7 @@ export default function StudentDashboard({ entrance, consumeEntrance, navigate, 
                       mySession.status === 'checked_in' ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
                     )}>
                       <span className={clsx("w-2 h-2 rounded-full", mySession.status === 'checked_in' ? "bg-emerald-500 animate-pulse" : "bg-amber-500")} />
-                      {mySession.status === 'checked_in' ? 'Seated' : 'Away on Break'}
+                      {mySession.status === 'checked_in' ? 'Seated' : mySession.status === 'reserved' ? 'Reserved' : 'Away on Break'}
                     </span>
                   </div>
 

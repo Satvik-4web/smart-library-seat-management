@@ -46,12 +46,17 @@ function App() {
     setToast({ id: Date.now(), message, type });
   }, []);
 
-  const handleLogin = (id) => {
+  const handleLogin = (id, floor = 1, seatId = null) => {
     if (id === 'ADMIN') {
       setCurrentView('admin');
       localStorage.setItem('libraryos_current_user', 'ADMIN');
       showToast('Logged in as Administrator');
     } else {
+      const { actions } = useLibraryStore.getState();
+      actions.setActiveFloor(floor);
+      actions.selectSeat(seatId);
+      actions.setView('3d');
+      setOpeningTwin(floor === 1 && !seatId && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       setStudentId(id);
       setCurrentView('student');
       localStorage.setItem('libraryos_current_user', id);
@@ -86,12 +91,7 @@ function App() {
       )}
       
       {currentView === 'home' && <Home onOpenTwin={(floor = 1, seatId = null) => {
-        useLibraryStore.getState().actions.setActiveFloor(floor);
-        useLibraryStore.getState().actions.selectSeat(seatId);
-        useLibraryStore.getState().actions.setView('3d');
-        setOpeningTwin(floor === 1 && !seatId && !localStorage.getItem("library-entered") && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-        localStorage.setItem('library-entered','1');
-        handleLogin(studentId || 'TIET101');
+        handleLogin(studentId || 'TIET101', floor, seatId);
       }} onLogin={handleLogin} navigate={navigate} showToast={showToast} />}
       {currentView === 'about' && <About navigate={navigate} />}
       {currentView === 'services' && <Services navigate={navigate} showToast={showToast} />}

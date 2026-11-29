@@ -11,13 +11,21 @@
 ---
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React_18-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
+[![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-black?style=for-the-badge&logo=three.js&logoColor=white)](https://threejs.org/)
 [![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Python](https://img.shields.io/badge/Python_3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![SQLite](https://img.shields.io/badge/SQLite3-07405E?style=for-the-badge&logo=sqlite&logoColor=white)](https://sqlite.org/)
+[![Vercel](https://img.shields.io/badge/Deployed_on-Vercel-black?style=for-the-badge&logo=vercel&logoColor=white)](https://libraryos-taupe.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
+
+<br/>
+
+[![Live Production](https://img.shields.io/badge/🌐_Live_Deployment-libraryos--taupe.vercel.app-0070F3?style=for-the-badge&logo=vercel&logoColor=white)](https://libraryos-taupe.vercel.app)
+
+> 🚀 **Live Demo**: Experience the real-time 3D Digital Twin and smart seating operating system online at **[https://libraryos-taupe.vercel.app](https://libraryos-taupe.vercel.app)**
+
 
 <br/>
 
@@ -130,6 +138,10 @@ graph TD
 ```text
 smart-library-seat-management/
 ├── .github/                      # CI/CD Workflows and automation
+├── api/                          # Vercel Serverless Python entrypoint (FastAPI)
+│   ├── index.py                  # Serverless function router & SQLite layer
+│   ├── requirements.txt          # Serverless dependencies
+│   └── layouts/                  # Bundled 5-floor architectural seat maps
 ├── assets/                       # Visual assets, branding & preview screenshots
 │   ├── library-3d-preview.png    # 3D Digital Twin render preview
 │   ├── library-2d-blueprint.png  # 2D Architectural blueprint map
@@ -140,7 +152,7 @@ smart-library-seat-management/
 │   ├── backend/                  # FastAPI microservice
 │   │   ├── main.py               # REST API, SQLite models, background timers
 │   │   └── requirements.txt      # Python dependencies
-│   └── frontend/                 # React 18 + Vite application
+│   └── frontend/                 # React 19 + Vite application
 │       ├── src/
 │       │   ├── components/       # UI & 3D Components
 │       │   │   ├── Library3D/    # Three.js 3D digital twin components
@@ -158,6 +170,7 @@ smart-library-seat-management/
 │   ├── main.tex                  # Complete LaTeX manuscript
 │   ├── main.pdf                  # Compiled Final Report PDF
 │   └── LibraryOS_Final_Report.pdf# Standalone distribution PDF
+├── vercel.json                   # Cloud deployment & routing configuration
 ├── README.md                     # Project documentation overview
 └── Start-Library.ps1             # One-click startup script for Windows
 ```
@@ -166,7 +179,13 @@ smart-library-seat-management/
 
 ## ⚡ Quickstart & Installation
 
-### Option 1: One-Click Launch (Windows PowerShell)
+### 🌐 Option 1: Live Cloud Deployment (Instant)
+Access the live production system directly without installing anything locally:
+👉 **[https://libraryos-taupe.vercel.app](https://libraryos-taupe.vercel.app)**
+
+---
+
+### Option 2: One-Click Launch (Windows PowerShell)
 Run the automated launcher from the project root. It starts the backend API on port `8765` and launches the frontend on port `5175`:
 
 ```powershell
@@ -175,7 +194,7 @@ Run the automated launcher from the project root. It starts the backend API on p
 
 ---
 
-### Option 2: Manual Setup
+### Option 3: Manual Local Setup
 
 #### 1. Backend Setup
 ```bash

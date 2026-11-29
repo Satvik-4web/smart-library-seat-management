@@ -8,7 +8,10 @@ import Library3D from './Library3D/Library3D';
 export default function InteractiveSeatMap({ book, entrance, consumeEntrance, floor, 
   seats = [], 
   selectedSeatId, 
-  onSelectSeat, 
+  onSelectSeat,
+  bookingBlocked,
+  onBookSeat,
+  onReserveSeat, 
   viewMode = '3d',
   cameraPreset = 'iso',
   presetNonce = 0
@@ -154,11 +157,15 @@ export default function InteractiveSeatMap({ book, entrance, consumeEntrance, fl
                       </span>
 
                       {seat.status === 'Available' && (
-                        <button 
-                          className="hidden sm:block text-xs font-bold px-3 py-1.5 rounded-lg bg-[#780000] text-white hover:bg-[#900000] transition-colors"
-                        >
-                          Book Now
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2" title={bookingBlocked || undefined}>
+                          <button type="button" disabled={Boolean(bookingBlocked)}
+                            onClick={event => { event.stopPropagation(); onBookSeat(seat.id); }}
+                            className="rounded-lg bg-[#780000] text-white px-3 py-1.5 text-xs font-bold disabled:opacity-50">Book Now</button>
+                          <button type="button" disabled={Boolean(bookingBlocked)}
+                            onClick={event => { event.stopPropagation(); onReserveSeat(seat.id); }}
+                            className="rounded-lg border border-[#780000] px-3 py-1.5 text-xs font-bold text-[#780000] disabled:opacity-50">Reserve for 5 min</button>
+                          {bookingBlocked && <small>{bookingBlocked}</small>}
+                        </div>
                       )}
                     </div>
                   </div>

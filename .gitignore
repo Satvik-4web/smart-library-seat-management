@@ -480,3 +480,7 @@ reference_repo/
 # QA test screenshots
 code/frontend/qa/shots/
 
+
+# Vercel
+.vercel/
+.vercel
