@@ -169,7 +169,8 @@ smart-library-seat-management/
 ├── project-report-final/         # Final Academic Report (LaTeX & Compiled PDF)
 │   ├── main.tex                  # Complete LaTeX manuscript
 │   ├── main.pdf                  # Compiled Final Report PDF
-│   └── LibraryOS_Final_Report.pdf# Standalone distribution PDF
+│   ├── LibraryOS_Final_Report.pdf# Standalone distribution PDF
+│   └── LibraryOS_Final_Report_With_Test_Cases.pdf # Comprehensive report with test cases
 ├── vercel.json                   # Cloud deployment & routing configuration
 ├── README.md                     # Project documentation overview
 └── Start-Library.ps1             # One-click startup script for Windows
@@ -234,6 +235,7 @@ Open your browser and navigate to: **`http://localhost:5175`**
 ## 📑 Project Report & Deliverables
 
 The complete Software Engineering Final Project Report adhering to standard academic evaluation guidelines has been authored in LaTeX and compiled:
+- 📄 **[Download LibraryOS Final Report with Test Cases (PDF)](project-report-final/LibraryOS_Final_Report_With_Test_Cases.pdf)** *(Latest Version with formal test cases, execution logs & verification)*
 - 📄 **[Download LibraryOS Final Report (PDF)](project-report-final/LibraryOS_Final_Report.pdf)**
 - 📁 Source LaTeX files: `project-report-final/main.tex`
 
